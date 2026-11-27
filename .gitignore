@@ -1,0 +1,7 @@
+work/
+*.apk
+!input/app.apk
+dump/
+out/
+payload/libgadget.so
+*.xz

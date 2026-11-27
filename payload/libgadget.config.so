@@ -1,0 +1,8 @@
+{
+  "interaction": {
+    "type": "script",
+    "path": "/data/local/tmp/samenulls/hook.js",
+    "on_change": "reload"
+  },
+  "runtime": { "log": { "level": "info", "console": true } }
+}

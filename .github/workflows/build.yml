@@ -38,4 +38,64 @@ jobs:
         run: |
           V="${{ inputs.frida }}"
           curl -sL -o /tmp/g.xz "https://github.com/frida/frida/releases/download/$V/frida-gadget-$V-android-arm64.so.xz"
-          x
+          xz -d /tmp/g.xz
+          cp /tmp/g payload/libgadget.so
+
+      - name: fetch apk
+        run: |
+          if [ -n "${{ inputs.apk_url }}" ]; then
+            curl -sSL --retry 3 --retry-delay 3 --max-time 1800 \
+              -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" \
+              -H "Accept: */*" -e "https://nulls.gg/ru/servers/nulls-brawl/download/" \
+              -w "\nHTTP %{http_code} | size %{size_download} | final %{url_effective}\n" \
+              "${{ inputs.apk_url }}" -o app.apk
+          else
+            cp input/app.apk app.apk
+          fi
+          ls -l app.apk
+          file app.apk || true
+
+      - name: unpack
+        run: |
+          mkdir -p x
+          unzip -o -q app.apk "lib/*" "assets/bin/Data/Managed/Metadata/*" -d x || true
+          ls -l x/lib/arm64-v8a/ x/assets/bin/Data/Managed/Metadata/ || true
+
+      - name: il2cpp dump
+        if: inputs.mode == 'dump'
+        run: |
+          cd il2cpp
+          dotnet Il2CppDumper.dll ../x/lib/arm64-v8a/libil2cpp.so ../x/assets/bin/Data/Managed/Metadata/global-metadata.dat ../dump || echo "DUMP FAILED"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'dump'
+        with:
+          name: il2cpp-dump
+          path: dump
+          if-no-files-found: warn
+
+      - name: decode
+        if: inputs.mode == 'full'
+        run: java -jar apktool.jar d -f --use-aapt2 app.apk -o work
+
+      - name: inject
+        if: inputs.mode == 'full'
+        run: python3 scripts/inject.py work
+
+      - name: build
+        if: inputs.mode == 'full'
+        run: java -jar apktool.jar b --use-aapt2 work -o patched-unsigned.apk
+
+      - name: sign
+        if: inputs.mode == 'full'
+        run: |
+          java -jar uber.jar -a patched-unsigned.apk -o out
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'full'
+        with:
+          name: samenulls-apk
+          path: out/*.apk
+          compression-level: 0
+          if-no-files-found: error

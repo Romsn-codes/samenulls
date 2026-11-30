@@ -34,32 +34,19 @@ else
   cp input/app.apk app.apk
 fi
 
-say "size=$(stat -c%s app.apk 2>/dev/null || echo 0) type=$(file -b app.apk 2>/dev/null || echo none)"
-say "libs=$(unzip -l app.apk 2>/dev/null | grep -cE ' lib/') so=$(unzip -l app.apk 2>/dev/null | grep -cE '\.so$') meta=$(unzip -l app.apk 2>/dev/null | grep -c 'global-metadata') apks=$(unzip -l app.apk 2>/dev/null | grep -cE '\.apk$')"
-say "top=$(unzip -l app.apk 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | sort -u | grep -v -- '-----' | head -12 | tr '\n' '|')"
-say "so_files=$(unzip -l app.apk 2>/dev/null | grep -E '\.so$' | awk '{print $4}' | head -10 | tr '\n' '|')"
-say "apk_files=$(unzip -l app.apk 2>/dev/null | grep -E '\.apk$' | awk '{print $4}' | head -10 | tr '\n' '|')"
+LIST="$W/report/entries.txt"
+zipinfo -1 app.apk > "$LIST" 2>/dev/null || true
+say "entries=$(wc -l < "$LIST")"
+say "libs=$(grep -cE '^lib/' "$LIST") so=$(grep -cE '\.so$' "$LIST") meta=$(grep -ci 'metadata' "$LIST") il2=$(grep -ci 'il2cpp' "$LIST") apks=$(grep -cE '\.apk$' "$LIST")"
+say "lib=$(grep -E '^lib/' "$LIST" | head -20 | tr '\n' '|')"
+say "assets=$(grep -E '^assets/[^/]+$' "$LIST" | head -15 | tr '\n' '|')"
+say "assets2=$(grep -E '^assets/[^/]+/[^/]+$' "$LIST" | head -15 | tr '\n' '|')"
 
-unzip -l app.apk 2>&1 | head -60 > "$W/report/listing.txt"
-
-WORK=app.apk
-if unzip -l app.apk 2>/dev/null | grep -qiE '\.apk$'; then
-  mkdir -p splits
-  unzip -o -q app.apk '*.apk' -d splits 2>/dev/null || true
-  for c in $(find splits -type f -name '*.apk' 2>/dev/null); do
-    if unzip -l "$c" 2>/dev/null | grep -q 'AndroidManifest.xml'; then WORK="$c"; break; fi
-  done
-fi
-note "work=$WORK"
-
-unzip -o -q "$WORK" -d x 2>/dev/null || true
-for c in $(find splits -type f -name '*.apk' 2>/dev/null); do
-  unzip -o -q "$c" -d x 2>/dev/null || true
-done
+unzip -o -q app.apk -d x 2>/dev/null || true
 
 SO=$(find x -name 'libil2cpp.so' 2>/dev/null | sort | head -1)
 MD=$(find x -name 'global-metadata.dat' 2>/dev/null | head -1)
-say "so=${SO:-none} meta=${MD:-none} work=$WORK"
+say "so=${SO:-none} meta=${MD:-none}"
 
 if [ "$MODE" = "dump" ]; then
   if [ -z "$SO" ] || [ -z "$MD" ]; then
@@ -72,7 +59,7 @@ if [ "$MODE" = "dump" ]; then
   exit 0
 fi
 
-java -jar "$W/apktool.jar" d -f --use-aapt2 "$WORK" -o work || { say "apktool d FAIL"; exit 1; }
+java -jar "$W/apktool.jar" d -f --use-aapt2 app.apk -o work || { say "apktool d FAIL"; exit 1; }
 python3 scripts/inject.py work || { say "inject FAIL"; exit 1; }
 java -jar "$W/apktool.jar" b --use-aapt2 work -o patched-unsigned.apk || { say "apktool b FAIL"; exit 1; }
 java -jar "$W/uber.jar" -a patched-unsigned.apk -o out || { say "sign FAIL"; exit 1; }

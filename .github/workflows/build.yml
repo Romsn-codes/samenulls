@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       apk_url:
-        description: "Прямая ссылка на APK"
+        description: "Ссылка на APK"
         required: false
       mode:
         description: "dump или full"
@@ -22,96 +22,23 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xz-utils zipalign unzip file
-          curl -fsSL --retry 3 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar
-          curl -fsSL --retry 3 -o uber.jar https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar
-          curl -fsSL --retry 3 -o il2cpp.zip https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net7-v6.7.46.zip
-          unzip -q il2cpp.zip -d il2cpp
-          df -h | tail -2
-
-      - name: gadget
-        continue-on-error: true
-        run: |
-          V="${{ inputs.frida }}"
-          curl -fsSL --retry 3 -o /tmp/g.xz "https://github.com/frida/frida/releases/download/$V/frida-gadget-$V-android-arm64.so.xz"
-          xz -d /tmp/g.xz
-          cp /tmp/g payload/libgadget.so
-
-      - name: fetch apk
-        run: |
-          if [ -n "${{ inputs.apk_url }}" ]; then
-            curl -sSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 1800 \
-              -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" \
-              -H "Accept: */*" -e "https://nulls.gg/ru/servers/nulls-brawl/download/" \
-              -w "\nHTTP %{http_code} | size %{size_download}\n" \
-              "${{ inputs.apk_url }}" -o app.apk
-          else
-            cp input/app.apk app.apk
-          fi
-          ls -l app.apk
-
-      - name: prepare
-        id: prep
-        run: |
-          set -u
-          mkdir -p x dump report
-          : > report/facts.txt
-
-          f() { echo "$1" | tee -a report/facts.txt; }
-          f "size=$(stat -c%s app.apk 2>/dev/null || echo 0)"
-          f "type=$(file -b app.apk 2>/dev/null || echo none)"
-
-          WORK=app.apk
-          if unzip -l app.apk 2>/dev/null | grep -qiE '\.(apk|xapk)$'; then
-            f "container=yes"
-            mkdir -p splits
-            unzip -o -q app.apk -d splits 2>/dev/null || true
-            for c in $(find splits -name '*.apk'); do
-              if unzip -l "$c" 2>/dev/null | grep -q 'AndroidManifest.xml'; then WORK="$c"; break; fi
-            done
-          else
-            f "container=no"
-          fi
-          f "work=$WORK"
-
-          unzip -o -q "$WORK" -d x 2>/dev/null || true
-          find x -name '*.zip' -size +1k 2>/dev/null | head -5 | while read z; do
-            unzip -o -q "$z" -d x/_nested 2>/dev/null || true
-          done
-
-          SO=$(find x -name 'libil2cpp.so' 2>/dev/null | sort | head -1)
-          MD=$(find x -name 'global-metadata.dat' 2>/dev/null | head -1)
-          f "so=${SO:-none}"
-          f "meta=${MD:-none}"
-
-          echo "WORK=$WORK" >> "$GITHUB_ENV"
-          echo "SO=$SO" >> "$GITHUB_ENV"
-          echo "MD=$MD" >> "$GITHUB_ENV"
-
-          unzip -l app.apk 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | sort -u | head -25 | while read l; do f "top: $l"; done
-          unzip -l app.apk 2>/dev/null | grep -i 'il2cpp' | head -8 | while read l; do f "il2cpp: $l"; done
-          unzip -l app.apk 2>/dev/null | grep -i 'metadata' | head -8 | while read l; do f "meta: $l"; done
-          cat report/facts.txt | while read l; do echo "::error::$l"; done
-
-      - name: il2cpp dump
-        if: inputs.mode == 'dump'
-        continue-on-error: true
-        run: |
-          if [ -z "${SO:-}" ] || [ -z "${MD:-}" ]; then
-            echo "::error::нативка не найдена, статический дамп невозможен"
-            exit 0
-          fi
-          cd il2cpp
-          dotnet Il2CppDumper.dll "$GITHUB_WORKSPACE/$SO" "$GITHUB_WORKSPACE/$MD" "$GITHUB_WORKSPACE/dump" 2>&1 | tee "$GITHUB_WORKSPACE/report/dump.log" | tail -40
-          echo "::error::dump files=$(find "$GITHUB_WORKSPACE/dump" -type f | wc -l)"
-
-      - name: decode
+      - name: run
+        run: bash scripts/ci.sh "${{ inputs.mode }}" "${{ inputs.apk_url }}" "${{ inputs.frida }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report
+          path: |
+            report
+            dump
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'full'
+        with:
+          name: apk
+          path: out/*.apk
+          compression-level: 0

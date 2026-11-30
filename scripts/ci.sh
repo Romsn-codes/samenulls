@@ -35,13 +35,20 @@ fi
 
 say "size=$(stat -c%s app.apk 2>/dev/null || echo 0)"
 say "type=$(file -b app.apk 2>/dev/null || echo none)"
+say "head=$(head -c 60 app.apk 2>/dev/null | tr -d '\0' | tr '\n' ' ')"
+unzip -l app.apk 2>&1 | wc -l | while read -r l; do say "zip_lines: $l"; done
+unzip -tq app.apk 2>&1 | tail -5 | while read -r l; do say "test: $l"; done
+unzip -l app.apk 2>&1 | head -25 | while read -r l; do say "raw: $l"; done
+df -h "$W" | tail -1 | while read -r l; do say "disk: $l"; done
 
 WORK=app.apk
 if unzip -l app.apk 2>/dev/null | grep -qiE '\.(apk|xapk)$'; then
   say "container=yes"
   mkdir -p splits
-  unzip -o -q app.apk -d splits 2>/dev/null || true
-  for c in $(find splits -name '*.apk'); do
+  unzip -o -q app.apk '*.apk' '*.xapk' -d splits 2>/dev/null || true
+  ls -l splits 2>/dev/null | head -20 | while read -r l; do say "split: $l"; done
+  find splits -type f 2>/dev/null | head -20 | while read -r l; do say "splitfile: $l"; done
+  for c in $(find splits -type f -name '*.apk' 2>/dev/null); do
     if unzip -l "$c" 2>/dev/null | grep -q 'AndroidManifest.xml'; then WORK="$c"; break; fi
   done
 else
@@ -50,6 +57,9 @@ fi
 say "work=$WORK"
 
 unzip -o -q "$WORK" -d x 2>/dev/null || true
+for c in $(find splits -type f -name '*.apk' 2>/dev/null); do
+  unzip -o -q "$c" -d x 2>/dev/null || true
+done
 find x -name '*.zip' -size +1k 2>/dev/null | head -5 | while read -r z; do
   unzip -o -q "$z" -d x/_nested 2>/dev/null || true
 done
@@ -58,7 +68,8 @@ SO=$(find x -name 'libil2cpp.so' 2>/dev/null | sort | head -1)
 MD=$(find x -name 'global-metadata.dat' 2>/dev/null | head -1)
 say "so=${SO:-none}"
 say "meta=${MD:-none}"
-unzip -l app.apk 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | sort -u | head -25 | while read -r l; do say "top: $l"; done
+unzip -l app.apk 2>/dev/null | grep -iE '\.(apk|xapk|so|dat|zip)$' | head -40 | while read -r l; do say "ent: $l"; done
+find x -maxdepth 2 -type d 2>/dev/null | head -25 | while read -r l; do say "dir: $l"; done
 
 if [ "$MODE" = "dump" ]; then
   if [ -z "$SO" ] || [ -z "$MD" ]; then

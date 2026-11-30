@@ -7,6 +7,7 @@ W="$GITHUB_WORKSPACE"
 mkdir -p "$W/x" "$W/dump" "$W/report" "$W/out"
 F="$W/report/facts.txt"
 : > "$F"
+note() { echo "$1" >> "$F"; }
 say() { echo "$1" | tee -a "$F"; echo "::error::$1"; }
 
 sudo apt-get update -qq
@@ -20,7 +21,7 @@ unzip -q -o "$W/il2cpp.zip" -d "$W/il2cpp"
 curl -fsSL --retry 3 -o /tmp/g.xz "https://github.com/frida/frida/releases/download/$FRIDA/frida-gadget-$FRIDA-android-arm64.so.xz" \
   && xz -d -f /tmp/g.xz \
   && cp /tmp/g "$W/payload/libgadget.so" \
-  && say "gadget ok" || say "gadget FAIL"
+  && note "gadget ok" || note "gadget FAIL"
 
 cd "$W" || exit 1
 
@@ -33,43 +34,32 @@ else
   cp input/app.apk app.apk
 fi
 
-say "size=$(stat -c%s app.apk 2>/dev/null || echo 0)"
-say "type=$(file -b app.apk 2>/dev/null || echo none)"
-say "head=$(head -c 60 app.apk 2>/dev/null | tr -d '\0' | tr '\n' ' ')"
-unzip -l app.apk 2>&1 | wc -l | while read -r l; do say "zip_lines: $l"; done
-unzip -tq app.apk 2>&1 | tail -5 | while read -r l; do say "test: $l"; done
-unzip -l app.apk 2>&1 | head -25 | while read -r l; do say "raw: $l"; done
-df -h "$W" | tail -1 | while read -r l; do say "disk: $l"; done
+say "size=$(stat -c%s app.apk 2>/dev/null || echo 0) type=$(file -b app.apk 2>/dev/null || echo none)"
+say "libs=$(unzip -l app.apk 2>/dev/null | grep -cE ' lib/') so=$(unzip -l app.apk 2>/dev/null | grep -cE '\.so$') meta=$(unzip -l app.apk 2>/dev/null | grep -c 'global-metadata') apks=$(unzip -l app.apk 2>/dev/null | grep -cE '\.apk$')"
+say "top=$(unzip -l app.apk 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | sort -u | grep -v -- '-----' | head -12 | tr '\n' '|')"
+say "so_files=$(unzip -l app.apk 2>/dev/null | grep -E '\.so$' | awk '{print $4}' | head -10 | tr '\n' '|')"
+say "apk_files=$(unzip -l app.apk 2>/dev/null | grep -E '\.apk$' | awk '{print $4}' | head -10 | tr '\n' '|')"
+
+unzip -l app.apk 2>&1 | head -60 > "$W/report/listing.txt"
 
 WORK=app.apk
-if unzip -l app.apk 2>/dev/null | grep -qiE '\.(apk|xapk)$'; then
-  say "container=yes"
+if unzip -l app.apk 2>/dev/null | grep -qiE '\.apk$'; then
   mkdir -p splits
-  unzip -o -q app.apk '*.apk' '*.xapk' -d splits 2>/dev/null || true
-  ls -l splits 2>/dev/null | head -20 | while read -r l; do say "split: $l"; done
-  find splits -type f 2>/dev/null | head -20 | while read -r l; do say "splitfile: $l"; done
+  unzip -o -q app.apk '*.apk' -d splits 2>/dev/null || true
   for c in $(find splits -type f -name '*.apk' 2>/dev/null); do
     if unzip -l "$c" 2>/dev/null | grep -q 'AndroidManifest.xml'; then WORK="$c"; break; fi
   done
-else
-  say "container=no"
 fi
-say "work=$WORK"
+note "work=$WORK"
 
 unzip -o -q "$WORK" -d x 2>/dev/null || true
 for c in $(find splits -type f -name '*.apk' 2>/dev/null); do
   unzip -o -q "$c" -d x 2>/dev/null || true
 done
-find x -name '*.zip' -size +1k 2>/dev/null | head -5 | while read -r z; do
-  unzip -o -q "$z" -d x/_nested 2>/dev/null || true
-done
 
 SO=$(find x -name 'libil2cpp.so' 2>/dev/null | sort | head -1)
 MD=$(find x -name 'global-metadata.dat' 2>/dev/null | head -1)
-say "so=${SO:-none}"
-say "meta=${MD:-none}"
-unzip -l app.apk 2>/dev/null | grep -iE '\.(apk|xapk|so|dat|zip)$' | head -40 | while read -r l; do say "ent: $l"; done
-find x -maxdepth 2 -type d 2>/dev/null | head -25 | while read -r l; do say "dir: $l"; done
+say "so=${SO:-none} meta=${MD:-none} work=$WORK"
 
 if [ "$MODE" = "dump" ]; then
   if [ -z "$SO" ] || [ -z "$MD" ]; then

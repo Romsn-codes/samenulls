@@ -19,17 +19,12 @@ for n in ("Boot.smali", "libgadget.so", "libgadget.config.so"):
         die("нет payload/" + n)
 
 t = man.read_text(encoding="utf-8")
-
 m = re.search(r'package="([^"]+)"', t)
-pkg = m.group(1) if m else "?"
-print("[i] пакет: " + pkg)
-if "null" not in pkg.lower():
-    print("[!] пакет не похож на Null's")
+print("[i] пакет: " + (m.group(1) if m else "?"))
 
 libs = work / "lib"
 if not libs.exists():
     die("нет каталога lib")
-
 abi = libs / "arm64-v8a"
 if not abi.exists():
     dirs = [d for d in libs.iterdir() if d.is_dir()]
@@ -48,14 +43,22 @@ target.mkdir(parents=True, exist_ok=True)
 pkgdir = target / "ai" / "samenulls"
 pkgdir.mkdir(parents=True, exist_ok=True)
 shutil.copy(payload / "Boot.smali", pkgdir / "Boot.smali")
-print("[+] " + str(pkgdir / "Boot.smali"))
+print("[+] Boot.smali")
+
+cert = pathlib.Path("/tmp/c.der")
+if cert.exists():
+    assets = work / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    shutil.copy(cert, assets / "sn_cert.der")
+    print("[+] сертификат в assets")
+else:
+    print("[!] сертификата нет")
 
 if re.search(r'android:extractNativeLibs="[^"]*"', t):
     t = re.sub(r'android:extractNativeLibs="[^"]*"', 'android:extractNativeLibs="true"', t, count=1)
-    print("[+] extractNativeLibs=true (заменено)")
 else:
     t = re.sub(r"<application(\s)", r'<application android:extractNativeLibs="true"\1', t, count=1)
-    print("[+] extractNativeLibs=true (добавлено)")
+print("[+] extractNativeLibs")
 
 if "ai.samenulls.boot" not in t:
     prov = ('<provider android:name="ai.samenulls.Boot" '
@@ -65,17 +68,4 @@ if "ai.samenulls.boot" not in t:
     print("[+] provider")
 
 man.write_text(t, encoding="utf-8")
-
-hits = []
-for p in work.rglob("*.smali"):
-    try:
-        s = p.read_text(encoding="utf-8", errors="ignore")
-    except Exception:
-        continue
-    if "signatures" in s and ("getPackageInfo" in s or "GET_SIGNATURES" in s):
-        hits.append(str(p.relative_to(work)))
-
-print("[i] кандидатов на проверку подписи: " + str(len(hits)))
-for h in hits[:25]:
-    print("    " + h)
 print("[ok] готово")

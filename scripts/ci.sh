@@ -22,7 +22,6 @@ curl -fsSL --retry 3 -o /tmp/g.xz "https://github.com/frida/frida/releases/downl
 xz -d -f /tmp/g.xz
 cp /tmp/g "$W/payload/libgadget.so"
 say "gadget_size=$(stat -c%s "$W/payload/libgadget.so" 2>/dev/null || echo 0)"
-say "payload=$(ls "$W/payload" 2>/dev/null | tr '\n' '|')"
 
 cd "$W" || exit 1
 
@@ -69,15 +68,23 @@ if [ "$MODE" = "dump" ]; then
 fi
 
 java -jar "$W/apktool.jar" d -f --use-aapt2 app.apk -o work || { say "apktool d FAIL"; exit 1; }
-say "work_manifest=$(test -f work/AndroidManifest.xml && echo yes || echo no) work_lib=$(ls work/lib 2>/dev/null | tr '\n' '|')"
-python3 scripts/inject.py work > "$W/report/inject.log" 2>&1
+say "manifest=$(test -f work/AndroidManifest.xml && echo yes || echo no) lib=$(ls work/lib 2>/dev/null | tr '\n' '|')"
+
+INJ=scripts/inject.py
+[ -f "$INJ" ] || INJ=payload/scripts/inject.py
+say "inject_script=$INJ"
+python3 "$INJ" work > "$W/report/inject.log" 2>&1
 RC=$?
-tail -3 "$W/report/inject.log" | while read -r l; do note "$l"; done
+tail -5 "$W/report/inject.log" | while read -r l; do note "$l"; done
 if [ "$RC" -ne 0 ]; then
-  say "inject FAIL: $(tail -4 "$W/report/inject.log" | tr '\n' '|')"
+  say "inject FAIL: $(tail -5 "$W/report/inject.log" | tr '\n' '|')"
   exit 1
 fi
 say "inject ok"
+
 java -jar "$W/apktool.jar" b --use-aapt2 work -o patched-unsigned.apk || { say "apktool b FAIL"; exit 1; }
+say "built=$(stat -c%s patched-unsigned.apk 2>/dev/null || echo 0)"
+
 java -jar "$W/uber.jar" -a patched-unsigned.apk -o out || { say "sign FAIL"; exit 1; }
+say "signed=$(ls out 2>/dev/null | tr '\n' '|')"
 say "готово"

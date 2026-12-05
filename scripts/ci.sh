@@ -40,9 +40,8 @@ CERT=$(unzip -Z1 app.apk 2>/dev/null | grep -E '^META-INF/.*\.(RSA|EC|DSA)$' | h
 if [ -n "$CERT" ]; then
   unzip -p app.apk "$CERT" > /tmp/c.p7 2>/dev/null
   openssl pkcs7 -inform DER -in /tmp/c.p7 -print_certs 2>/dev/null > /tmp/c.pem
-  openssl x509 -in /tmp/c.pem -outform DER 2>/dev/null | base64 -w0 > /tmp/c.b64
-  say "cert_sha=$(openssl x509 -in /tmp/c.pem -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)"
-  say "cert_b64=$(cat /tmp/c.b64 2>/dev/null)"
+  openssl x509 -in /tmp/c.pem -outform DER 2>/dev/null > /tmp/c.der
+  say "cert_sha=$(openssl x509 -in /tmp/c.pem -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2) size=$(stat -c%s /tmp/c.der 2>/dev/null || echo 0)"
 else
   say "cert=notfound"
 fi

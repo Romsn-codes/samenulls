@@ -1,3 +1,12 @@
+(function () {
+  try {
+    var a = Java.use("android.app.ActivityThread").currentApplication();
+    var d = a.getExternalFilesDir(null);
+    var f = new File(d.getAbsolutePath() + "/boot.txt", "a");
+    f.write("loaded " + Date.now() + "\n");
+    f.close();
+  } catch (e) {}
+})();
 var LOG = function (s) { console.log("[SN] " + s); };
 var MAGIC = 0xFAB11BAF;
 var gotMod = false, gotMeta = false, SIG = null;

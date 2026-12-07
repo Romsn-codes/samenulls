@@ -92,6 +92,10 @@ if [ "$RC" -ne 0 ]; then
   exit 1
 fi
 say "inject ok"
+for sf in $(grep -rl 'signatures' work --include='*.smali' 2>/dev/null | head -3); do
+  say "sigfile $sf"
+  say "$(grep -n -B8 -A30 'signatures' "$sf" 2>/dev/null | tr '\n' '~' | cut -c1-1400)"
+done
 
 java -jar "$W/apktool.jar" b --use-aapt2 work -o patched-unsigned.apk || { say "apktool b FAIL"; exit 1; }
 say "built=$(stat -c%s patched-unsigned.apk 2>/dev/null || echo 0)"

@@ -46,6 +46,8 @@ shutil.copy(payload / "Boot.smali", pkgdir / "Boot.smali")
 print("[+] Boot.smali")
 
 cert = pathlib.Path("/tmp/c.der")
+shutil.copy(payload / "hook.js", work / "assets" / "hook.js")
+print("[+] hook.js в assets")
 if cert.exists():
     assets = work / "assets"
     assets.mkdir(parents=True, exist_ok=True)

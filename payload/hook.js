@@ -2,7 +2,8 @@
   try {
     var a = Java.use("android.app.ActivityThread").currentApplication();
     var d = a.getExternalFilesDir(null);
-    var f = new File(d.getAbsolutePath() + "/boot.txt", "a");
+    var p = d ? d.getAbsolutePath() : "/data/local/tmp";
+    var f = new File(p + "/boot.txt", "a");
     f.write("loaded " + Date.now() + "\n");
     f.close();
   } catch (e) {}

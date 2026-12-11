@@ -8,14 +8,27 @@
 .end method
 
 .method public onCreate()Z
-    .locals 9
+    .locals 10
 
     :try_start_0
     invoke-virtual {p0}, Lai/samenulls/Boot;->getContext()Landroid/content/Context;
     move-result-object v0
 
+    const/4 v1, 0x0
+    invoke-virtual {v0, v1}, Landroid/content/Context;->getExternalFilesDir(Ljava/lang/String;)Ljava/io/File;
+    move-result-object v1
+
+    if-eqz v1, :cond_int
+    goto :cond_have
+    :cond_int
     invoke-virtual {v0}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
     move-result-object v1
+    :cond_have
+
+    new-instance v2, Ljava/io/File;
+    const-string v3, "boot.txt"
+    invoke-direct {v2, v1, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    invoke-virtual {v2}, Ljava/io/File;->createNewFile()Z
 
     invoke-virtual {v0}, Landroid/content/Context;->getAssets()Landroid/content/res/AssetManager;
     move-result-object v2
@@ -44,12 +57,34 @@
     :cond_0
     invoke-virtual {v6}, Ljava/io/FileOutputStream;->close()V
     invoke-virtual {v4}, Ljava/io/InputStream;->close()V
+
+    const-string v9, "gadget"
+    invoke-static {v9}, Ljava/lang/System;->loadLibrary(Ljava/lang/String;)V
+
+    new-instance v2, Ljava/io/File;
+    const-string v3, "gadget_ok.txt"
+    invoke-direct {v2, v1, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    invoke-virtual {v2}, Ljava/io/File;->createNewFile()Z
     :try_end_0
-    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    goto :done
 
     :catch_0
-    const-string v0, "gadget"
-    invoke-static {v0}, Ljava/lang/System;->loadLibrary(Ljava/lang/String;)V
+    :try_start_1
+    invoke-virtual {p0}, Lai/samenulls/Boot;->getContext()Landroid/content/Context;
+    move-result-object v0
+    invoke-virtual {v0}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
+    move-result-object v1
+    new-instance v2, Ljava/io/File;
+    const-string v3, "gadget_fail.txt"
+    invoke-direct {v2, v1, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    invoke-virtual {v2}, Ljava/io/File;->createNewFile()Z
+    :try_end_1
+    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_1
+
+    :catch_1
+    :done
     const/4 v0, 0x1
     return v0
 .end method
